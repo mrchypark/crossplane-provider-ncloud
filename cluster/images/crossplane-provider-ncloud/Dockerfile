@@ -1,68 +1,67 @@
-FROM alpine:3.24.2
-RUN apk --no-cache add ca-certificates bash
-
+FROM alpine:3.24.2 AS terraform
 ARG TARGETOS
 ARG TARGETARCH
-
-ADD "bin/${TARGETOS}_${TARGETARCH}/provider" /usr/local/bin/provider
-
-ENV USER_ID=65532
-
-# Setup Terraform environment
-
-## Provider-dependent configuration
 ARG TERRAFORM_VERSION
 ARG TERRAFORM_PROVIDER_SOURCE
 ARG TERRAFORM_PROVIDER_VERSION
 ARG TERRAFORM_PROVIDER_DOWNLOAD_NAME
-ARG TERRAFORM_NATIVE_PROVIDER_BINARY
 ARG TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX
-# Both linux digests are passed because a single buildx invocation may produce
-# both architectures; the matching one is selected by TARGETARCH below. These
-# are the same pins the Makefile verifies the host-side download against.
 ARG TERRAFORM_PROVIDER_SHA256_linux_amd64
 ARG TERRAFORM_PROVIDER_SHA256_linux_arm64
+ARG TERRAFORM_OFFICIAL_VERSION
+ARG TERRAFORM_OFFICIAL_DOWNLOAD_URL_PREFIX
+ARG TERRAFORM_OFFICIAL_SHA256_linux_amd64
+ARG TERRAFORM_OFFICIAL_SHA256_linux_arm64
 
-## End of - Provider-dependent configuration
+ADD https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_${TARGETOS}_${TARGETARCH}.zip /tmp/terraform.zip
+ADD ${TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX}/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_PROVIDER_VERSION}_${TARGETOS}_${TARGETARCH}.zip /tmp/base.zip
+ADD ${TERRAFORM_OFFICIAL_DOWNLOAD_URL_PREFIX}/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_OFFICIAL_VERSION}_${TARGETOS}_${TARGETARCH}.zip /tmp/official.zip
 
-ENV PLUGIN_DIR=/terraform/provider-mirror/registry.terraform.io/${TERRAFORM_PROVIDER_SOURCE}/${TERRAFORM_PROVIDER_VERSION}/${TARGETOS}_${TARGETARCH}
+# Keep both versions under the same normalized source address. Terraform selects
+# the exact requirement written by Upjet for each resource workspace.
+RUN set -eu; \
+    platform="${TARGETOS}_${TARGETARCH}"; \
+    case "$platform" in \
+      linux_amd64) base="$TERRAFORM_PROVIDER_SHA256_linux_amd64"; official="$TERRAFORM_OFFICIAL_SHA256_linux_amd64" ;; \
+      linux_arm64) base="$TERRAFORM_PROVIDER_SHA256_linux_arm64"; official="$TERRAFORM_OFFICIAL_SHA256_linux_arm64" ;; \
+      *) echo "no pinned provider digests for $platform" >&2; exit 1 ;; \
+    esac; \
+    test -n "$base"; test -n "$official"; \
+    printf '%s  /tmp/base.zip\n%s  /tmp/official.zip\n' "$base" "$official" | sha256sum -c -; \
+    unzip /tmp/terraform.zip terraform -d /usr/local/bin; \
+    chmod +x /usr/local/bin/terraform; \
+    source_path=$(echo "$TERRAFORM_PROVIDER_SOURCE" | tr '[:upper:]' '[:lower:]'); \
+    for archive in base official; do \
+      version="$TERRAFORM_PROVIDER_VERSION"; \
+      if [ "$archive" = official ]; then version="$TERRAFORM_OFFICIAL_VERSION"; fi; \
+      dir="/terraform/provider-mirror/registry.terraform.io/$source_path/$version/$platform"; \
+      binary="${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_v${version}"; \
+      mkdir -p "$dir"; \
+      unzip "/tmp/$archive.zip" "$binary" -d "$dir"; \
+      chmod +x "$dir/$binary"; \
+    done
+
+FROM alpine:3.24.2
+RUN apk --no-cache add ca-certificates bash
+ARG TARGETOS
+ARG TARGETARCH
+ARG TERRAFORM_VERSION
+ARG TERRAFORM_PROVIDER_SOURCE
+ARG TERRAFORM_PROVIDER_VERSION
+ARG TERRAFORM_OFFICIAL_VERSION
+
+COPY --from=terraform /usr/local/bin/terraform /usr/local/bin/terraform
+COPY --from=terraform /terraform /terraform
+COPY terraformrc.hcl /terraform/.terraformrc
+COPY bin/${TARGETOS}_${TARGETARCH}/provider /usr/local/bin/provider
+
 ENV TF_CLI_CONFIG_FILE=/terraform/.terraformrc
 ENV TF_FORK=0
-
-RUN mkdir -p ${PLUGIN_DIR}
-
-ADD https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_${TARGETOS}_${TARGETARCH}.zip /tmp
-ADD ${TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX}/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_PROVIDER_VERSION}_${TARGETOS}_${TARGETARCH}.zip /tmp
-ADD terraformrc.hcl ${TF_CLI_CONFIG_FILE}
-
-RUN case "${TARGETOS}_${TARGETARCH}" in \
-      linux_amd64) expected="${TERRAFORM_PROVIDER_SHA256_linux_amd64}" ;; \
-      linux_arm64) expected="${TERRAFORM_PROVIDER_SHA256_linux_arm64}" ;; \
-      *) echo "no pinned provider digest for ${TARGETOS}_${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    if [ -z "${expected}" ]; then echo "pinned provider digest not supplied for ${TARGETOS}_${TARGETARCH}" >&2; exit 1; fi; \
-    actual=$(sha256sum /tmp/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_PROVIDER_VERSION}_${TARGETOS}_${TARGETARCH}.zip | cut -d' ' -f1); \
-    if [ "${actual}" != "${expected}" ]; then \
-      echo "provider digest mismatch: expected ${expected}, actual ${actual}" >&2; \
-      exit 1; \
-    fi
-
-RUN unzip /tmp/terraform_${TERRAFORM_VERSION}_${TARGETOS}_${TARGETARCH}.zip -d /usr/local/bin \
-  && chmod +x /usr/local/bin/terraform \
-  && rm /tmp/terraform_${TERRAFORM_VERSION}_${TARGETOS}_${TARGETARCH}.zip \
-  && unzip /tmp/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_PROVIDER_VERSION}_${TARGETOS}_${TARGETARCH}.zip -d ${PLUGIN_DIR} \
-  && chmod +x ${PLUGIN_DIR}/* \
-  && rm /tmp/${TERRAFORM_PROVIDER_DOWNLOAD_NAME}_${TERRAFORM_PROVIDER_VERSION}_${TARGETOS}_${TARGETARCH}.zip \
-  && chown -R ${USER_ID}:${USER_ID} /terraform
-# End of - Setup Terraform environment
-
-# Provider controller needs these environment variable at runtime
 ENV TERRAFORM_VERSION=${TERRAFORM_VERSION}
 ENV TERRAFORM_PROVIDER_SOURCE=${TERRAFORM_PROVIDER_SOURCE}
 ENV TERRAFORM_PROVIDER_VERSION=${TERRAFORM_PROVIDER_VERSION}
-ENV TERRAFORM_NATIVE_PROVIDER_PATH=${PLUGIN_DIR}/${TERRAFORM_NATIVE_PROVIDER_BINARY}
+ENV TERRAFORM_OFFICIAL_VERSION=${TERRAFORM_OFFICIAL_VERSION}
 
-USER ${USER_ID}
+USER 65532
 EXPOSE 8080
-
 ENTRYPOINT ["provider"]

@@ -131,6 +131,8 @@ type NksNodePoolInitParameters struct {
 	SubnetNoList []*string `json:"subnetNoList,omitempty" tf:"subnet_no_list,omitempty"`
 
 	Taint []TaintInitParameters `json:"taint,omitempty" tf:"taint,omitempty"`
+
+	Zone *string `json:"zone,omitempty" tf:"zone,omitempty"`
 }
 
 type NksNodePoolObservation struct {
@@ -170,6 +172,8 @@ type NksNodePoolObservation struct {
 	SubnetNoList []*string `json:"subnetNoList,omitempty" tf:"subnet_no_list,omitempty"`
 
 	Taint []TaintObservation `json:"taint,omitempty" tf:"taint,omitempty"`
+
+	Zone *string `json:"zone,omitempty" tf:"zone,omitempty"`
 }
 
 type NksNodePoolParameters struct {
@@ -228,6 +232,9 @@ type NksNodePoolParameters struct {
 
 	// +kubebuilder:validation:Optional
 	Taint []TaintParameters `json:"taint,omitempty" tf:"taint,omitempty"`
+
+	// +kubebuilder:validation:Optional
+	Zone *string `json:"zone,omitempty" tf:"zone,omitempty"`
 }
 
 type NodesInitParameters struct {

@@ -1,0 +1,27 @@
+# Replace vpcNo, Transit VPC Connect numbers, SFC number and VGW number.
+# Each supplied list is authoritative. Omit a list to leave it unmanaged.
+apiVersion: transit.ncloud.crossplane.io/v1alpha1
+kind: EndpointRouteTable
+metadata:
+  name: transit-routes
+  namespace: default
+spec:
+  forProvider:
+    vpcNo: "12345"
+    endpointRouteTableTypeCode: TRANSITVPCCONNECT
+    endpointRouteTableName: transit-routes
+    endpointRouteTableDescription: Transit VPC routes
+    targetNoList:
+      - "12360"
+    routeList:
+      - destinationCidrBlock: 10.99.0.0/16
+        targetTypeCode: SFC
+        targetNo: "12363"
+      - destinationCidrBlock: 10.98.0.0/16
+        targetTypeCode: IGW
+    propagationList:
+      - targetTypeCode: VGW
+        targetNo: "12323"
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

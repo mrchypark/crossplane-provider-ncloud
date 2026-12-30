@@ -1,0 +1,58 @@
+# Replace the VPC numbers and the chain target with actual Ncloud IDs.
+apiVersion: transit.ncloud.crossplane.io/v1alpha1
+kind: TransitVpcConnect
+metadata:
+  namespace: default
+  name: spoke-connect
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    normalVpcNo: "100"
+    transitVpcNo: "138"
+    transitVpcConnectName: spoke-connect
+    transitVpcConnectDescription: Spoke to transit
+    # For a cross-account request, also supply both:
+    # transitVpcLoginId: owner@example.com
+    # transitVpcName: transit-network
+---
+# Apply after the connection is running. Replace "160" with its external name.
+apiVersion: transit.ncloud.crossplane.io/v1alpha1
+kind: ServiceFunctionChain
+metadata:
+  namespace: default
+  name: spoke-chain
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    zoneCode: KR-1
+    vpcNo: "138"
+    serviceFunctionChainName: spoke-chain
+    chainList:
+      - targetTypeCode: TRANSITVPCCONNECT
+        targetNo: "160"
+    destinationCidrBlockList:
+      - 192.168.100.0/24
+
+# Optional: apply only in the transit owner's account for a pending request.
+# Requires management policies. false explicitly rejects; omit for no decision.
+# ---
+# apiVersion: transit.ncloud.crossplane.io/v1alpha1
+# kind: TransitVpcConnect
+# metadata:
+#   namespace: default
+#   name: pending-spoke
+#   annotations:
+#     crossplane.io/external-name: "160"
+# spec:
+#   managementPolicies: [Observe, Update]
+#   providerConfigRef:
+#     kind: ClusterProviderConfig
+#     name: transit-owner
+#   forProvider:
+#     normalVpcNo: "100"
+#     transitVpcNo: "138"
+#     isAccept: true

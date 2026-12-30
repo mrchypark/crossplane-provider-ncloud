@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	"github.com/pkg/errors"
@@ -33,15 +34,19 @@ const (
 	errMissingRegion        = "provider config region is required"
 )
 
-// TerraformSetupBuilder builds Terraform a terraform.SetupFn function which
-// returns Terraform provider setup configuration
+// TerraformSetupBuilder pins each workspace to one of the mirrored binaries.
+// Leave Scheduler nil: a shared provider process would bypass version selection.
 func TerraformSetupBuilder(version, providerSource, providerVersion string) terraform.SetupFn {
+	officialVersion := os.Getenv("TERRAFORM_OFFICIAL_VERSION")
+	if officialVersion == "" {
+		officialVersion = "4.0.7"
+	}
 	return func(ctx context.Context, client client.Client, mg resource.Managed) (terraform.Setup, error) {
 		ps := terraform.Setup{
 			Version: version,
 			Requirement: terraform.ProviderRequirement{
 				Source:  providerSource,
-				Version: providerVersion,
+				Version: terraformProviderVersion(mg, providerVersion, officialVersion),
 			},
 		}
 
@@ -66,6 +71,17 @@ func TerraformSetupBuilder(version, providerSource, providerVersion string) terr
 		ps.Configuration = cfg
 		return ps, nil
 	}
+}
+
+func terraformProviderVersion(mg resource.Managed, defaultVersion, officialVersion string) string {
+	// Native API clients also use this setup for credential resolution.
+	if tf, ok := mg.(interface{ GetTerraformResourceType() string }); ok {
+		switch tf.GetTerraformResourceType() {
+		case "ncloud_server", "ncloud_nks_cluster", "ncloud_nks_node_pool":
+			return officialVersion
+		}
+	}
+	return defaultVersion
 }
 
 func terraformProviderConfiguration(pcSpec *namespacedv1beta1.ProviderConfigSpec, creds map[string]string) (map[string]any, error) {

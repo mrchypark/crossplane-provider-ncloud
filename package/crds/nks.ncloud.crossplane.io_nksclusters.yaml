@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.22.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: nksclusters.nks.ncloud.crossplane.io
 spec:
   group: nks.ncloud.crossplane.io
@@ -392,6 +392,8 @@ spec:
                       type: object
                     type: array
                   publicNetwork:
+                    type: boolean
+                  regional:
                     type: boolean
                   returnProtection:
                     type: boolean
@@ -915,6 +917,8 @@ spec:
                     type: array
                   publicNetwork:
                     type: boolean
+                  regional:
+                    type: boolean
                   returnProtection:
                     type: boolean
                   subnetNoList:
@@ -1157,10 +1161,6 @@ spec:
               rule: '!(''*'' in self.managementPolicies || ''Create'' in self.managementPolicies
                 || ''Update'' in self.managementPolicies) || has(self.forProvider.name)
                 || (has(self.initProvider) && has(self.initProvider.name))'
-            - message: spec.forProvider.zone is a required parameter
-              rule: '!(''*'' in self.managementPolicies || ''Create'' in self.managementPolicies
-                || ''Update'' in self.managementPolicies) || has(self.forProvider.zone)
-                || (has(self.initProvider) && has(self.initProvider.zone))'
           status:
             description: NksClusterStatus defines the observed state of NksCluster.
             properties:
@@ -1265,6 +1265,8 @@ spec:
                       type: object
                     type: array
                   publicNetwork:
+                    type: boolean
+                  regional:
                     type: boolean
                   returnProtection:
                     type: boolean

@@ -1,0 +1,23 @@
+# Public cloud only. Choose a regional-capable Kubernetes version and
+# replace the network IDs and login key. Zonal clusters need zone instead.
+apiVersion: nks.ncloud.crossplane.io/v1alpha1
+kind: NksCluster
+metadata:
+  name: sample-regional
+  namespace: default
+spec:
+  forProvider:
+    name: sample-regional
+    regional: true
+    hypervisorCode: KVM
+    clusterType: SVR.VNKS.STAND.C002.M008.G003
+    k8sVersion: "<regional-kubernetes-version>"
+    vpcNo: "12345"
+    loginKeyName: sample-key
+    lbPrivateSubnetNo: "123456"
+    subnetNoList: ["123457", "123458"]
+    kubeNetworkPlugin: cilium
+    publicNetwork: false
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

@@ -157,6 +157,8 @@ type NksClusterInitParameters struct {
 
 	PublicNetwork *bool `json:"publicNetwork,omitempty" tf:"public_network,omitempty"`
 
+	Regional *bool `json:"regional,omitempty" tf:"regional,omitempty"`
+
 	ReturnProtection *bool `json:"returnProtection,omitempty" tf:"return_protection,omitempty"`
 
 	// +crossplane:generate:reference:type=github.com/mrchypark/crossplane-provider-ncloud/apis/namespaced/network/v1alpha1.Subnet
@@ -227,6 +229,8 @@ type NksClusterObservation struct {
 	Oidc []OidcObservation `json:"oidc,omitempty" tf:"oidc,omitempty"`
 
 	PublicNetwork *bool `json:"publicNetwork,omitempty" tf:"public_network,omitempty"`
+
+	Regional *bool `json:"regional,omitempty" tf:"regional,omitempty"`
 
 	ReturnProtection *bool `json:"returnProtection,omitempty" tf:"return_protection,omitempty"`
 
@@ -317,6 +321,9 @@ type NksClusterParameters struct {
 
 	// +kubebuilder:validation:Optional
 	PublicNetwork *bool `json:"publicNetwork,omitempty" tf:"public_network,omitempty"`
+
+	// +kubebuilder:validation:Optional
+	Regional *bool `json:"regional,omitempty" tf:"regional,omitempty"`
 
 	// +kubebuilder:validation:Optional
 	ReturnProtection *bool `json:"returnProtection,omitempty" tf:"return_protection,omitempty"`
@@ -484,7 +491,6 @@ type NksCluster struct {
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 	// +kubebuilder:validation:XValidation:rule="!('*' in self.managementPolicies || 'Create' in self.managementPolicies || 'Update' in self.managementPolicies) || has(self.forProvider.clusterType) || (has(self.initProvider) && has(self.initProvider.clusterType))",message="spec.forProvider.clusterType is a required parameter"
 	// +kubebuilder:validation:XValidation:rule="!('*' in self.managementPolicies || 'Create' in self.managementPolicies || 'Update' in self.managementPolicies) || has(self.forProvider.name) || (has(self.initProvider) && has(self.initProvider.name))",message="spec.forProvider.name is a required parameter"
-	// +kubebuilder:validation:XValidation:rule="!('*' in self.managementPolicies || 'Create' in self.managementPolicies || 'Update' in self.managementPolicies) || has(self.forProvider.zone) || (has(self.initProvider) && has(self.initProvider.zone))",message="spec.forProvider.zone is a required parameter"
 	Spec   NksClusterSpec   `json:"spec"`
 	Status NksClusterStatus `json:"status,omitempty"`
 }

@@ -22,9 +22,10 @@ TERRAFORM_VERSION_VALID := $(shell printf '%s\n' "$(TERRAFORM_VERSION)" | awk -F
 export TERRAFORM_PROVIDER_SOURCE ?= NaverCloudPlatform/ncloud
 export TERRAFORM_PROVIDER_REPO ?= https://github.com/hiidy/terraform-provider-ncloud
 export TERRAFORM_PROVIDER_VERSION ?= 4.0.6-csap.1
+export TERRAFORM_OFFICIAL_VERSION ?= 4.0.7
+export TERRAFORM_OFFICIAL_DOWNLOAD_URL_PREFIX ?= https://github.com/NaverCloudPlatform/terraform-provider-ncloud/releases/download/v$(TERRAFORM_OFFICIAL_VERSION)
 export TERRAFORM_PROVIDER_DOWNLOAD_NAME ?= terraform-provider-ncloud
 export TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX ?= https://github.com/hiidy/terraform-provider-ncloud/releases/download/v$(TERRAFORM_PROVIDER_VERSION)
-export TERRAFORM_NATIVE_PROVIDER_BINARY ?= terraform-provider-ncloud_v$(TERRAFORM_PROVIDER_VERSION)
 export TERRAFORM_DOCS_PATH ?= docs/resources
 
 
@@ -52,10 +53,10 @@ NPROCS ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
 # to half the number of CPU cores.
 GO_TEST_PARALLEL := $(shell n=$$(( $(NPROCS) / 2 )); if [ "$$n" -lt 1 ]; then echo 1; else echo "$$n"; fi)
 
-GO_REQUIRED_VERSION ?= 1.27.2
+GO_REQUIRED_VERSION ?= 1.27.5
 # golangci-lint has v2.x releases. Keep this value without a leading "v":
 # golang.mk adds "v" for the GitHub release URL, while the tarball name omits it.
-GOLANGCILINT_VERSION ?= 2.14.0
+GOLANGCILINT_VERSION ?= 2.16.0
 GO_STATIC_PACKAGES = $(GO_PROJECT)/cmd/provider $(GO_PROJECT)/cmd/generator
 GO_LDFLAGS += -X $(GO_PROJECT)/internal/version.Version=$(VERSION)
 GO_SUBDIRS += cmd internal apis
@@ -67,9 +68,9 @@ GO_SUBDIRS += cmd internal apis
 KIND_VERSION = v0.33.0
 UPTEST_VERSION = v2.2.0
 CRDDIFF_VERSION = v0.12.1
-CROSSPLANE_CLI_VERSION = v2.5.0
+CROSSPLANE_CLI_VERSION = v2.5.1
 # for e2e testing
-CROSSPLANE_VERSION = 2.4.2
+CROSSPLANE_VERSION = 2.5.0
 -include build/makelib/k8s_tools.mk
 
 # ====================================================================================
@@ -114,7 +115,7 @@ build.init: $(UP) $(CROSSPLANE_CLI) check-terraform-version
 # ====================================================================================
 # Setup Terraform for fetching provider schema
 TERRAFORM := $(TOOLS_HOST_DIR)/terraform-$(TERRAFORM_VERSION)
-TERRAFORM_WORKDIR := $(WORK_DIR)/terraform
+TERRAFORM_WORKDIR = $(WORK_DIR)/terraform-$(patsubst schema.%,%,$@)
 TERRAFORM_PROVIDER_SCHEMA := config/schema.json
 
 # Terraform reads the invoking user's ~/.terraformrc unless TF_CLI_CONFIG_FILE
@@ -123,14 +124,13 @@ TERRAFORM_PROVIDER_SCHEMA := config/schema.json
 # would therefore have `providers schema` report a locally built binary rather
 # than the version installed above. Both commands run against this controlled,
 # empty configuration so the generated schema depends only on the pinned inputs.
-TERRAFORM_CLI_CONFIG := $(TERRAFORM_WORKDIR)/cli.tfrc
+TERRAFORM_CLI_CONFIG = $(TERRAFORM_WORKDIR)/cli.tfrc
 
-# Install the provider from its GitHub release into a local filesystem mirror
-# rather than resolving it from the Terraform Registry. Required only while
-# TERRAFORM_PROVIDER_VERSION names a build the registry does not carry; set it
-# to false once it names a registry release and the schema is generated exactly
-# as it was before.
-TERRAFORM_PROVIDER_USE_MIRROR ?= true
+# Official release pins from the Terraform Registry download metadata.
+export TERRAFORM_OFFICIAL_SHA256_darwin_amd64 ?= e88274cbecad776e80af3a2bc848fac065ddd0ad047a637489838ceff919442f
+export TERRAFORM_OFFICIAL_SHA256_darwin_arm64 ?= 4493b476f26ecdab30cf37268675c3a08b822ab859d7ae8e0df9da66f3513048
+export TERRAFORM_OFFICIAL_SHA256_linux_amd64 ?= edbaca618aa59b9e5d5b04db1c4aabc34d108015609268ea276ace34eefac285
+export TERRAFORM_OFFICIAL_SHA256_linux_arm64 ?= 3d37a779e3d99e8bb88f1b3e1eb365ec5c8e2fac3133cbf84725ee74f915b1a2
 
 # SHA-256 of each release asset, taken from the release's own SHA256SUMS. The
 # archives are verified against these before being installed, by both this
@@ -142,7 +142,6 @@ export TERRAFORM_PROVIDER_SHA256_darwin_arm64 ?= 0064d08780ae2b35c8c959f9b871e65
 export TERRAFORM_PROVIDER_SHA256_linux_amd64 ?= f60bbf31be4e7a1c79adcbfb7be9ea4ba9ba5906743f9c69e4fe94fcf79956dc
 export TERRAFORM_PROVIDER_SHA256_linux_arm64 ?= 8338950701c8c308363d98fc58c7426ef8970f184eba1018d8226a89a647baa9
 
-ifeq ($(TERRAFORM_PROVIDER_USE_MIRROR),true)
 # Mirror directories are addressed in lower case regardless of how the source is
 # spelled in configuration. The mirror lives under CACHE_DIR because a released
 # artifact is safe to keep across builds; WORK_DIR is wiped by `make clean`.
@@ -154,8 +153,8 @@ TERRAFORM_PROVIDER_SHA256 := $(TERRAFORM_PROVIDER_SHA256_$(SAFEHOST_PLATFORM))
 # a changed pin invalidates an already-populated mirror instead of reusing
 # whatever bytes a previous run happened to fetch under the same version.
 TERRAFORM_PROVIDER_MIRRORED := $(TERRAFORM_PROVIDER_MIRROR_DIR)/.verified-$(TERRAFORM_PROVIDER_SHA256)
+TERRAFORM_OFFICIAL_MIRRORED := $(TERRAFORM_PROVIDER_MIRROR)/registry.terraform.io/$(TERRAFORM_PROVIDER_SOURCE_LOWER)/$(TERRAFORM_OFFICIAL_VERSION)/$(SAFEHOST_PLATFORM)/.verified-$(TERRAFORM_OFFICIAL_SHA256_$(SAFEHOST_PLATFORM))
 TERRAFORM_INIT_FLAGS := -plugin-dir=$(TERRAFORM_PROVIDER_MIRROR)
-endif
 
 check-terraform-version:
 	@if [ "$(TERRAFORM_VERSION_VALID)" != "1" ]; then \
@@ -163,7 +162,7 @@ check-terraform-version:
 		exit 1; \
 	fi
 
-$(TERRAFORM): check-terraform-version
+$(TERRAFORM): | check-terraform-version
 	@$(INFO) installing terraform $(HOSTOS)-$(HOSTARCH)
 	@mkdir -p $(TOOLS_HOST_DIR)/tmp-terraform
 	@curl -fsSL https://releases.hashicorp.com/terraform/$(TERRAFORM_VERSION)/terraform_$(TERRAFORM_VERSION)_$(SAFEHOST_PLATFORM).zip -o $(TOOLS_HOST_DIR)/tmp-terraform/terraform.zip
@@ -173,42 +172,49 @@ $(TERRAFORM): check-terraform-version
 	@rm -fr $(TOOLS_HOST_DIR)/tmp-terraform
 	@$(OK) installing terraform $(HOSTOS)-$(HOSTARCH)
 
-# Verified and unpacked in a temporary directory and moved into place only once
-# the digest matches, so neither an interrupted download nor an unexpected
-# archive can leave bytes behind that a later run treats as a good cache entry.
-$(TERRAFORM_PROVIDER_MIRRORED):
-	@$(INFO) mirroring $(TERRAFORM_PROVIDER_DOWNLOAD_NAME) $(TERRAFORM_PROVIDER_VERSION) $(SAFEHOST_PLATFORM)
-	@if [ -z "$(TERRAFORM_PROVIDER_SHA256)" ]; then \
-		echo "no pinned TERRAFORM_PROVIDER_SHA256_$(SAFEHOST_PLATFORM) for $(TERRAFORM_PROVIDER_VERSION)"; \
-		exit 1; \
-	fi
-	@rm -fr $(WORK_DIR)/tmp-provider
-	@mkdir -p $(dir $(TERRAFORM_PROVIDER_MIRROR_DIR)) $(WORK_DIR)/tmp-provider
-	@curl -fsSL $(TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX)/$(TERRAFORM_PROVIDER_DOWNLOAD_NAME)_$(TERRAFORM_PROVIDER_VERSION)_$(SAFEHOST_PLATFORM).zip -o $(WORK_DIR)/tmp-provider/provider.zip
-	@actual=$$(if command -v sha256sum >/dev/null 2>&1; then sha256sum $(WORK_DIR)/tmp-provider/provider.zip; else shasum -a 256 $(WORK_DIR)/tmp-provider/provider.zip; fi | cut -d' ' -f1); \
-	if [ "$$actual" != "$(TERRAFORM_PROVIDER_SHA256)" ]; then \
-		echo "digest mismatch for $(TERRAFORM_PROVIDER_DOWNLOAD_NAME) $(TERRAFORM_PROVIDER_VERSION) $(SAFEHOST_PLATFORM)"; \
-		echo "  expected $(TERRAFORM_PROVIDER_SHA256)"; \
-		echo "  actual   $$actual"; \
-		rm -fr $(WORK_DIR)/tmp-provider; \
-		exit 1; \
-	fi
-	@unzip -oq $(WORK_DIR)/tmp-provider/provider.zip -d $(WORK_DIR)/tmp-provider
-	@rm -f $(WORK_DIR)/tmp-provider/provider.zip
-	@chmod +x $(WORK_DIR)/tmp-provider/$(TERRAFORM_NATIVE_PROVIDER_BINARY)
-	@touch $(WORK_DIR)/tmp-provider/$(notdir $(TERRAFORM_PROVIDER_MIRRORED))
-	@rm -fr $(TERRAFORM_PROVIDER_MIRROR_DIR)
-	@mv $(WORK_DIR)/tmp-provider $(TERRAFORM_PROVIDER_MIRROR_DIR)
-	@$(OK) mirroring $(TERRAFORM_PROVIDER_DOWNLOAD_NAME) $(TERRAFORM_PROVIDER_VERSION) $(SAFEHOST_PLATFORM)
+# Each version gets its own lock file, install directory and schema.
+.PHONY: schema.base schema.official
+schema.base: PROVIDER_VERSION := $(TERRAFORM_PROVIDER_VERSION)
+schema.base: $(TERRAFORM_PROVIDER_MIRRORED)
+schema.official: PROVIDER_VERSION := $(TERRAFORM_OFFICIAL_VERSION)
+schema.official: $(TERRAFORM_OFFICIAL_MIRRORED)
 
-$(TERRAFORM_PROVIDER_SCHEMA): $(TERRAFORM) $(TERRAFORM_PROVIDER_MIRRORED)
-	@$(INFO) generating provider schema for $(TERRAFORM_PROVIDER_SOURCE) $(TERRAFORM_PROVIDER_VERSION)
-	@mkdir -p $(TERRAFORM_WORKDIR) $(dir $(TERRAFORM_PROVIDER_SCHEMA))
-	@echo '{"terraform":[{"required_providers":[{"ncloud":{"source":"'"$(TERRAFORM_PROVIDER_SOURCE)"'","version":"'"$(TERRAFORM_PROVIDER_VERSION)"'"}}],"required_version":"'"$(TERRAFORM_VERSION)"'"}]}' > $(TERRAFORM_WORKDIR)/main.tf.json
+$(TERRAFORM_PROVIDER_MIRRORED): PROVIDER_URL := $(TERRAFORM_PROVIDER_DOWNLOAD_URL_PREFIX)
+$(TERRAFORM_PROVIDER_MIRRORED): PROVIDER_VERSION := $(TERRAFORM_PROVIDER_VERSION)
+$(TERRAFORM_OFFICIAL_MIRRORED): PROVIDER_URL := $(TERRAFORM_OFFICIAL_DOWNLOAD_URL_PREFIX)
+$(TERRAFORM_OFFICIAL_MIRRORED): PROVIDER_VERSION := $(TERRAFORM_OFFICIAL_VERSION)
+
+# Only install verified archives. A digest change invalidates the cached stamp.
+$(TERRAFORM_PROVIDER_MIRRORED) $(TERRAFORM_OFFICIAL_MIRRORED):
+	@$(INFO) mirroring $(TERRAFORM_PROVIDER_DOWNLOAD_NAME) $(PROVIDER_VERSION) $(SAFEHOST_PLATFORM)
+	@set -eu; \
+	expected="$(patsubst .verified-%,%,$(@F))"; \
+	test -n "$$expected" || { echo "Missing digest for $(PROVIDER_VERSION) $(SAFEHOST_PLATFORM)" >&2; exit 1; }; \
+	mkdir -p "$(CACHE_DIR)"; \
+	tmp=$$(mktemp -d "$(CACHE_DIR)/provider.XXXXXX"); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	curl -fsSL "$(PROVIDER_URL)/$(TERRAFORM_PROVIDER_DOWNLOAD_NAME)_$(PROVIDER_VERSION)_$(SAFEHOST_PLATFORM).zip" -o "$$tmp/provider.zip"; \
+	actual=$$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$$tmp/provider.zip"; else shasum -a 256 "$$tmp/provider.zip"; fi | cut -d' ' -f1); \
+	test "$$actual" = "$$expected" || { echo "Provider digest mismatch: expected $$expected, got $$actual" >&2; exit 1; }; \
+	binary="$(TERRAFORM_PROVIDER_DOWNLOAD_NAME)_v$(PROVIDER_VERSION)"; \
+	unzip -oq "$$tmp/provider.zip" "$$binary" -d "$$tmp/plugin"; \
+	chmod +x "$$tmp/plugin/$$binary"; \
+	touch "$$tmp/plugin/$(@F)"; \
+	mkdir -p "$(dir $(@D))"; \
+	rm -rf "$(@D)"; \
+	mv "$$tmp/plugin" "$(@D)"
+
+schema.base schema.official: $(TERRAFORM)
+	@$(INFO) generating provider schema for $(TERRAFORM_PROVIDER_SOURCE) $(PROVIDER_VERSION)
+	@mkdir -p $(TERRAFORM_WORKDIR)
+	@echo '{"terraform":[{"required_providers":[{"ncloud":{"source":"'"$(TERRAFORM_PROVIDER_SOURCE)"'","version":"'"$(PROVIDER_VERSION)"'"}}],"required_version":"'"$(TERRAFORM_VERSION)"'"}]}' > $(TERRAFORM_WORKDIR)/main.tf.json
 	@: > $(TERRAFORM_CLI_CONFIG)
-	@TF_CLI_CONFIG_FILE=$(TERRAFORM_CLI_CONFIG) $(TERRAFORM) -chdir=$(TERRAFORM_WORKDIR) init $(TERRAFORM_INIT_FLAGS) > $(TERRAFORM_WORKDIR)/terraform-logs.txt 2>&1
-	@TF_CLI_CONFIG_FILE=$(TERRAFORM_CLI_CONFIG) $(TERRAFORM) -chdir=$(TERRAFORM_WORKDIR) providers schema -json=true > $(TERRAFORM_PROVIDER_SCHEMA) 2>> $(TERRAFORM_WORKDIR)/terraform-logs.txt
-	@$(OK) generating provider schema for $(TERRAFORM_PROVIDER_SOURCE) $(TERRAFORM_PROVIDER_VERSION)
+	@TF_CLI_CONFIG_FILE=$(TERRAFORM_CLI_CONFIG) $(TERRAFORM) -chdir=$(TERRAFORM_WORKDIR) init -upgrade $(TERRAFORM_INIT_FLAGS) > $(TERRAFORM_WORKDIR)/terraform-logs.txt 2>&1
+	@TF_CLI_CONFIG_FILE=$(TERRAFORM_CLI_CONFIG) $(TERRAFORM) -chdir=$(TERRAFORM_WORKDIR) providers schema -json > $(TERRAFORM_WORKDIR)/schema.json 2>> $(TERRAFORM_WORKDIR)/terraform-logs.txt
+
+$(TERRAFORM_PROVIDER_SCHEMA): schema.base schema.official
+	@scripts/merge-schema.sh $(WORK_DIR)/terraform-base/schema.json $(WORK_DIR)/terraform-official/schema.json > $(WORK_DIR)/schema.combined.json
+	@mv $(WORK_DIR)/schema.combined.json $@
 
 pull-docs:
 	@if [ ! -d "$(WORK_DIR)/$(TERRAFORM_PROVIDER_SOURCE)/.git" ] || \

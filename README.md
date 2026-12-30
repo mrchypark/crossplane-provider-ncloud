@@ -2,9 +2,16 @@
 
 `crossplane-provider-ncloud` is an Upjet-based Crossplane provider for NAVER Cloud Platform.
 
-This implementation targets Terraform provider `NaverCloudPlatform/ncloud` `v4.0.6-csap.1` and generates Crossplane v2-style namespaced managed resources for every managed resource exposed by the Terraform provider.
+The provider generates Crossplane v2 namespaced managed resources from two pinned builds of `NaverCloudPlatform/ncloud`:
 
-`v4.0.6-csap.1` is a build of [`hiidy/terraform-provider-ncloud`](https://github.com/hiidy/terraform-provider-ncloud/releases/tag/v4.0.6-csap.1) — upstream `v4.0.6` plus the Sub Account resources from [upstream PR #594](https://github.com/NaverCloudPlatform/terraform-provider-ncloud/pull/594), which has not been merged yet. The Terraform Registry does not carry it, so the provider is installed from that release into a local filesystem mirror and verified against the digests pinned in the `Makefile`. Once #594 is released upstream, set `TERRAFORM_PROVIDER_USE_MIRROR=false`, point the `TERRAFORM_PROVIDER_*` addresses back at `NaverCloudPlatform`, and regenerate.
+- [Official v4.0.7](https://github.com/NaverCloudPlatform/terraform-provider-ncloud/releases/tag/v4.0.7) serves only `ncloud_server`, `ncloud_nks_cluster`, and `ncloud_nks_node_pool`.
+- [CSAP v4.0.6-csap.1](https://github.com/hiidy/terraform-provider-ncloud/releases/tag/v4.0.6-csap.1) serves all other Terraform resources, including the Sub Account resources from [upstream PR #594](https://github.com/NaverCloudPlatform/terraform-provider-ncloud/pull/594).
+
+The runtime image installs both builds in a filesystem mirror after verifying the SHA-256 digests pinned in the Makefile. Each Terraform workspace selects its exact version without a shared plugin process. To inspect the raw schemas, run `make schema.base schema.official` and see `.work/terraform-{base,official}/schema.json`. Run `make config/schema.json` to merge them with `scripts/merge-schema.sh` (requires `jq`).
+
+See the [Server](examples/namespaced/compute/server.yaml), [regional NKS cluster](examples/namespaced/nks/nkscluster.yaml) and [zonal node pool](examples/namespaced/nks/nksnodepool.yaml) examples for the new volume type, regional and zone options.
+
+Five additional [Transit VPC resources](docs/transit.md) use the Ncloud VPC API directly, with the same ProviderConfig. They do not require a Terraform plugin.
 
 ## ProviderConfig
 

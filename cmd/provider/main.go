@@ -39,6 +39,7 @@ import (
 	"github.com/mrchypark/crossplane-provider-ncloud/internal/clients"
 	controllerNamespaced "github.com/mrchypark/crossplane-provider-ncloud/internal/controller/namespaced"
 	"github.com/mrchypark/crossplane-provider-ncloud/internal/features"
+	"github.com/mrchypark/crossplane-provider-ncloud/internal/transit"
 	"github.com/mrchypark/crossplane-provider-ncloud/internal/version"
 )
 
@@ -206,6 +207,8 @@ func main() {
 		log.Info("Provider has missing RBAC permissions for watching CRDs, controller SafeStart capability will be disabled")
 		kingpin.FatalIfError(controllerNamespaced.Setup(mgr, namespacedOpts), "Cannot setup namespaced Ncloud controllers")
 	}
+
+	kingpin.FatalIfError(transit.Setup(mgr, namespacedOpts.Options), "Cannot setup native transit controllers")
 
 	kingpin.FatalIfError(mgr.Start(ctrl.SetupSignalHandler()), "Cannot start controller manager")
 }

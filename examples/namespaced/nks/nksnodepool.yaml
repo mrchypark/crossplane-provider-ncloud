@@ -1,0 +1,21 @@
+# Regional clusters require a zone per pool. Select a subnet in that zone
+# and use image and server codes supported by your cluster.
+apiVersion: nks.ncloud.crossplane.io/v1alpha1
+kind: NksNodePool
+metadata:
+  name: sample-regional-kr1
+  namespace: default
+spec:
+  forProvider:
+    clusterUuidRef:
+      name: sample-regional
+    nodePoolName: sample-kr1
+    zone: KR-1
+    subnetNoList: ["123457"]
+    nodeCount: 2
+    softwareCode: "<nks-image-code>"
+    serverSpecCode: "<nks-server-spec-code>"
+    storageSize: 200
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

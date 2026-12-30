@@ -1,0 +1,30 @@
+apiVersion: transit.ncloud.crossplane.io/v1alpha1
+kind: TransitVpc
+metadata:
+  name: transit-hub
+  namespace: default
+spec:
+  forProvider:
+    vpcName: transit-hub
+    ipv4CidrBlock: 10.20.0.0/16
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+# After the VPC is Ready, replace vpcNo with its status.atProvider.vpcNo
+# and networkAclNo with an ACL number belonging to that VPC.
+apiVersion: transit.ncloud.crossplane.io/v1alpha1
+kind: SfcSubnet
+metadata:
+  name: transit-sfc
+  namespace: default
+spec:
+  forProvider:
+    vpcNo: "12345"
+    networkAclNo: "67890"
+    zoneCode: KR-1
+    subnetName: transit-sfc
+    subnet: 10.20.1.0/24
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

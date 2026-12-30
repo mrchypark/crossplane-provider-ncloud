@@ -2807,6 +2807,11 @@ func (in *ServerInitParameters) DeepCopyInto(out *ServerInitParameters) {
 		*out = new(float64)
 		**out = **in
 	}
+	if in.BaseBlockStorageVolumeType != nil {
+		in, out := &in.BaseBlockStorageVolumeType, &out.BaseBlockStorageVolumeType
+		*out = new(string)
+		**out = **in
+	}
 	if in.BlockDevicePartitionList != nil {
 		in, out := &in.BlockDevicePartitionList, &out.BlockDevicePartitionList
 		*out = make([]BlockDevicePartitionListInitParameters, len(*in))
@@ -3088,6 +3093,11 @@ func (in *ServerObservation) DeepCopyInto(out *ServerObservation) {
 		*out = new(float64)
 		**out = **in
 	}
+	if in.BaseBlockStorageVolumeType != nil {
+		in, out := &in.BaseBlockStorageVolumeType, &out.BaseBlockStorageVolumeType
+		*out = new(string)
+		**out = **in
+	}
 	if in.BlockDevicePartitionList != nil {
 		in, out := &in.BlockDevicePartitionList, &out.BlockDevicePartitionList
 		*out = make([]BlockDevicePartitionListObservation, len(*in))
@@ -3275,6 +3285,11 @@ func (in *ServerParameters) DeepCopyInto(out *ServerParameters) {
 	if in.BaseBlockStorageSize != nil {
 		in, out := &in.BaseBlockStorageSize, &out.BaseBlockStorageSize
 		*out = new(float64)
+		**out = **in
+	}
+	if in.BaseBlockStorageVolumeType != nil {
+		in, out := &in.BaseBlockStorageVolumeType, &out.BaseBlockStorageVolumeType
+		*out = new(string)
 		**out = **in
 	}
 	if in.BlockDevicePartitionList != nil {

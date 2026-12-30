@@ -1,0 +1,18 @@
+# KVM only. Replace the image number, subnet and login key with local values.
+# Changing the root volume type replaces the server.
+apiVersion: compute.ncloud.crossplane.io/v1alpha1
+kind: Server
+metadata:
+  name: sample-kvm
+  namespace: default
+spec:
+  forProvider:
+    name: sample-kvm
+    subnetNo: "123456"
+    loginKeyName: sample-key
+    serverImageNumber: "25495367"
+    serverSpecCode: s2-g3
+    baseBlockStorageVolumeType: CB1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
